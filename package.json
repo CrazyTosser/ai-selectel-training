@@ -21,7 +21,7 @@
       "eslint --fix",
       "prettier --write"
     ],
-    "*.{json,html}": [
+    "!(package-lock).{json,html}": [
       "prettier --write"
     ]
   },
