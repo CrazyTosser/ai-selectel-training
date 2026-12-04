@@ -3,10 +3,33 @@ import { cameraFor } from './camera.js'
 
 const BACKGROUND_COLOR = '#11111b'
 const GRID_COLOR = '#1e1e2e'
-const PLAYER_COLOR = '#89b4fa'
 const SELF_COLOR = '#a6e3a1'
+const OTHER_COLOR = '#f38ba8'
+const RESOURCE_COLOR = '#f9e2af'
 const NAME_COLOR = '#cdd6f4'
+const HP_BG = '#1e1e2e'
+const HP_FULL = '#a6e3a1'
+const HP_LOW = '#f38ba8'
 const GRID_SIZE = 200
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+
+const hexToRgb = (hex) => {
+  const value = hex.slice(1)
+  return {
+    r: parseInt(value.slice(0, 2), 16),
+    g: parseInt(value.slice(2, 4), 16),
+    b: parseInt(value.slice(4, 6), 16)
+  }
+}
+
+const lerpColor = (from, to, t) => {
+  const a = hexToRgb(from)
+  const b = hexToRgb(to)
+  const ratio = clamp(t, 0, 1)
+  const channel = (start, end) => Math.round(start + (end - start) * ratio)
+  return `rgb(${channel(a.r, b.r)}, ${channel(a.g, b.g)}, ${channel(a.b, b.b)})`
+}
 
 export const createRenderer = (canvas) => {
   const ctx = canvas.getContext('2d')
@@ -42,6 +65,28 @@ export const createRenderer = (canvas) => {
     ctx.stroke()
   }
 
+  const drawHpBar = (screenX, screenY, hp, maxHp, width) => {
+    let safeHp = hp
+    let safeMaxHp = maxHp
+    if (typeof safeMaxHp !== 'number' || safeMaxHp <= 0) {
+      safeHp = 1
+      safeMaxHp = 1
+    }
+    if (typeof safeHp !== 'number') safeHp = 0
+
+    const ratio = clamp(safeHp / safeMaxHp, 0, 1)
+    const fillColor = ratio <= 0.3 ? HP_LOW : lerpColor(HP_LOW, HP_FULL, ratio)
+    const barHeight = 4
+    const x = screenX - width / 2
+    const y = screenY + PLAYER_RADIUS + 6
+
+    ctx.fillStyle = HP_BG
+    ctx.fillRect(x, y, width, barHeight)
+
+    ctx.fillStyle = fillColor
+    ctx.fillRect(x, y, width * ratio, barHeight)
+  }
+
   const drawPlayer = (player, selfId) => {
     const screenX = player.x - camera.x
     const screenY = player.y - camera.y
@@ -55,7 +100,7 @@ export const createRenderer = (canvas) => {
       return
     }
 
-    ctx.fillStyle = player.id === selfId ? SELF_COLOR : PLAYER_COLOR
+    ctx.fillStyle = player.id === selfId ? SELF_COLOR : OTHER_COLOR
     ctx.beginPath()
     ctx.arc(screenX, screenY, PLAYER_RADIUS, 0, Math.PI * 2)
     ctx.fill()
@@ -64,6 +109,58 @@ export const createRenderer = (canvas) => {
     ctx.font = '14px sans-serif'
     ctx.textAlign = 'center'
     ctx.fillText(player.name, screenX, screenY - PLAYER_RADIUS - 8)
+
+    if (player.id === selfId) {
+      drawHpBar(screenX, screenY, player.hp, player.maxHp, PLAYER_RADIUS * 2)
+    }
+  }
+
+  const drawResources = (resources) => {
+    if (!Array.isArray(resources)) return
+
+    resources.forEach((resource) => {
+      const screenX = resource.x - camera.x
+      const screenY = resource.y - camera.y
+      const radius = resource.radius ?? 8
+
+      if (
+        screenX + radius < 0 ||
+        screenX - radius > canvas.width ||
+        screenY + radius < 0 ||
+        screenY - radius > canvas.height
+      ) {
+        return
+      }
+
+      ctx.fillStyle = RESOURCE_COLOR
+      ctx.beginPath()
+      ctx.arc(screenX, screenY, radius, 0, Math.PI * 2)
+      ctx.fill()
+    })
+  }
+
+  const drawBullets = (bullets, selfId) => {
+    if (!Array.isArray(bullets)) return
+
+    bullets.forEach((bullet) => {
+      const screenX = bullet.x - camera.x
+      const screenY = bullet.y - camera.y
+      const radius = bullet.radius ?? 4
+
+      if (
+        screenX + radius < 0 ||
+        screenX - radius > canvas.width ||
+        screenY + radius < 0 ||
+        screenY - radius > canvas.height
+      ) {
+        return
+      }
+
+      ctx.fillStyle = bullet.ownerId === selfId ? SELF_COLOR : OTHER_COLOR
+      ctx.beginPath()
+      ctx.arc(screenX, screenY, radius, 0, Math.PI * 2)
+      ctx.fill()
+    })
   }
 
   const render = (state, selfId) => {
@@ -81,6 +178,8 @@ export const createRenderer = (canvas) => {
 
     if (!camera) return
 
+    drawResources(state?.resources)
+    drawBullets(state?.bullets, selfId)
     players.forEach((player) => drawPlayer(player, selfId))
   }
 
