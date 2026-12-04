@@ -1,6 +1,7 @@
 import { attachInput } from './input.js'
 import { createNet } from './net.js'
 import { createRenderer } from './render.js'
+import { createUI } from './ui.js'
 
 const canvas = document.querySelector('#game')
 const overlay = document.querySelector('#overlay')
@@ -11,18 +12,24 @@ const errorBox = document.querySelector('#join-error')
 
 const net = createNet()
 const renderer = createRenderer(canvas)
+const ui = createUI({ onSendChat: () => {} })
 let latestState = null
 let selfId = null
 let started = false
 
 net.onState((state) => {
   latestState = state
+  ui.update(state, selfId)
 })
 
 const loop = () => {
   renderer.render(latestState, selfId)
   requestAnimationFrame(loop)
 }
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyL' && !ui.isChatFocused()) ui.toggleLevelUp()
+})
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault()
@@ -34,6 +41,8 @@ form.addEventListener('submit', async (event) => {
     const { id } = await net.connect(nameInput.value)
     selfId = id
     overlay.style.display = 'none'
+    ui.showGameHud()
+    ui.update(latestState, selfId)
 
     if (!started) {
       started = true
