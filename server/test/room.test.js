@@ -1,0 +1,86 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  PLAYER_RADIUS,
+  PLAYER_SPEED
+} from '@game/shared'
+import { Room } from '../src/room.js'
+
+test('join spawns inside the map with target at spawn', () => {
+  const room = new Room()
+  const player = room.join('p1', 'Вася')
+  assert.equal(player.name, 'Вася')
+  assert.ok(player.x >= PLAYER_RADIUS && player.x <= MAP_WIDTH - PLAYER_RADIUS)
+  assert.ok(player.y >= PLAYER_RADIUS && player.y <= MAP_HEIGHT - PLAYER_RADIUS)
+  assert.deepEqual(
+    { x: player.targetX, y: player.targetY },
+    { x: player.x, y: player.y }
+  )
+})
+
+test('step moves exactly PLAYER_SPEED toward the target', () => {
+  const room = new Room()
+  room.join('p1', 'Вася')
+  room.setTarget('p1', 2000, 2000)
+  const before = room.snapshot().players[0]
+  room.step()
+  const after = room.snapshot().players[0]
+  const moved = Math.hypot(after.x - before.x, after.y - before.y)
+  assert.ok(Math.abs(moved - PLAYER_SPEED) < 0.2)
+})
+
+test('step stops at the target instead of overshooting', () => {
+  const room = new Room()
+  room.join('p1', 'Вася')
+  room.setTarget('p1', 1000, 1000)
+  for (let i = 0; i < 2000; i += 1) room.step()
+  const p = room.snapshot().players[0]
+  assert.deepEqual({ x: p.x, y: p.y }, { x: 1000, y: 1000 })
+})
+
+test('target and position are clamped to the map edges', () => {
+  const room = new Room()
+  room.join('p1', 'Вася')
+  room.setTarget('p1', -500, MAP_HEIGHT + 500)
+  for (let i = 0; i < 2000; i += 1) room.step()
+  const p = room.snapshot().players[0]
+  assert.equal(p.x, PLAYER_RADIUS)
+  assert.equal(p.y, MAP_HEIGHT - PLAYER_RADIUS)
+})
+
+test('setTarget ignores unknown players and non-finite values', () => {
+  const room = new Room()
+  const player = room.join('p1', 'Вася')
+  room.setTarget('ghost', 10, 10)
+  room.setTarget('p1', Number.NaN, 10)
+  room.step()
+  const after = room.snapshot().players[0]
+  assert.equal(room.snapshot().players.length, 1)
+  assert.equal(after.x, Math.round(player.x * 10) / 10)
+  assert.equal(after.y, Math.round(player.y * 10) / 10)
+})
+
+test('repeated join keeps the existing player unchanged', () => {
+  const room = new Room()
+  const first = room.join('p1', 'Вася')
+  room.setTarget('p1', first.x + 1000, first.y)
+  room.step()
+  const once = room.snapshot().players[0]
+  const again = room.join('p1', 'Петя')
+  assert.equal(again.name, 'Вася')
+  assert.equal(room.snapshot().players[0].x, once.x)
+  assert.equal(room.snapshot().players.length, 1)
+})
+
+test('leave removes the player and snapshot rounds coordinates', () => {
+  const room = new Room()
+  room.join('p1', 'Вася')
+  room.setTarget('p1', 1000, 1000)
+  room.step()
+  const p = room.snapshot().players[0]
+  assert.equal(p.x, Math.round(p.x * 10) / 10)
+  room.leave('p1')
+  assert.deepEqual(room.snapshot().players, [])
+})
