@@ -4,8 +4,10 @@ import {
   PLAYER_BASE_STATS,
   PLAYER_RADIUS,
   PLAYER_SPEED,
+  RARITY_WEIGHTS,
   RESOURCE_COUNT,
   RESOURCE_RADIUS,
+  STAT_BONUSES,
   TICK_RATE,
   XP_MAX,
   XP_MIN,
@@ -29,6 +31,7 @@ export class Room {
     this.players = new Map()
     this.resources = []
     this._resourceId = 0
+    this._upgradeId = 0
     this.spawnResources()
   }
 
@@ -108,7 +111,56 @@ export class Room {
     player.targetY = clamp(y, MIN_Y, MAX_Y)
   }
 
-  grantXp(player, amount) {
+  rollRarity() {
+    const total = Object.values(RARITY_WEIGHTS).reduce((sum, n) => sum + n, 0)
+    let roll = this.rng() * total
+    for (const [rarity, weight] of Object.entries(RARITY_WEIGHTS)) {
+      roll -= weight
+      if (roll < 0) return rarity
+    }
+    return 'common'
+  }
+
+  rollStat(exclude = new Set()) {
+    const stats = Object.keys(STAT_BONUSES).filter((stat) => !exclude.has(stat))
+    const index = Math.floor(this.rng() * stats.length)
+    return stats[index]
+  }
+
+  createChoice(exclude = new Set()) {
+    const stat = this.rollStat(exclude)
+    const rarity = this.rollRarity()
+    const value = STAT_BONUSES[stat][rarity]
+    return {
+      id: `up_${++this._upgradeId}`,
+      stat,
+      rarity,
+      value
+    }
+  }
+
+  createPendingUpgrade() {
+    const used = new Set()
+    const choices = []
+    for (let i = 0; i < 3; i += 1) {
+      const choice = this.createChoice(used)
+      used.add(choice.stat)
+      choices.push(choice)
+    }
+    return { choices }
+  }
+
+  ensurePendingUpgrade(player) {
+    if (!player.pendingUpgrade && player.pendingLevels > 0) {
+      player.pendingUpgrade = this.createPendingUpgrade()
+      player.pendingLevels -= 1
+    }
+  }
+
+  grantXp(playerId, amount) {
+    const player =
+      typeof playerId === 'string' ? this.players.get(playerId) : playerId
+    if (!player) return
     player.xp += amount
     while (player.xp >= xpForLevel(player.level)) {
       player.xp -= xpForLevel(player.level)
@@ -116,6 +168,32 @@ export class Room {
       player.pendingLevels += 1
     }
     player.xpToNext = xpForLevel(player.level)
+    this.ensurePendingUpgrade(player)
+  }
+
+  pickUpgrade(playerId, choiceId) {
+    const player = this.players.get(playerId)
+    if (!player || !player.pendingUpgrade) return false
+    const choice = player.pendingUpgrade.choices.find((c) => c.id === choiceId)
+    if (!choice) return false
+
+    if (choice.stat === 'maxHp') {
+      player.maxHp += choice.value
+      player.hp += choice.value
+    } else {
+      player[choice.stat] += choice.value
+    }
+
+    player.xpToNext = xpForLevel(player.level)
+
+    if (player.pendingLevels > 0) {
+      player.pendingUpgrade = this.createPendingUpgrade()
+      player.pendingLevels -= 1
+    } else {
+      player.pendingUpgrade = null
+    }
+
+    return true
   }
 
   collectResources(player) {
@@ -130,7 +208,7 @@ export class Room {
       if (distance < pickupDistance) {
         const baseXp = Math.round(XP_MIN + this.rng() * (XP_MAX - XP_MIN))
         const gainedXp = Math.round(baseXp * (player.loot || 1))
-        this.grantXp(player, gainedXp)
+        this.grantXp(player.id, gainedXp)
         this.resources[i] = this.spawnResource()
       }
     }

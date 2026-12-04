@@ -164,3 +164,57 @@ test('player collects multiple resources in range in one step', () => {
   assert.equal(after.level > 1, true)
   assert.equal(room.snapshot().resources.length, 200)
 })
+
+test('gaining enough xp creates a pending upgrade with 3 choices', () => {
+  const room = new Room({ rng: () => 0 }) // common, first stats deterministically
+  room.join('p1', 'Вася')
+  room.grantXp('p1', 50)
+  const player = room.snapshot().players[0]
+  assert.equal(player.level, 2)
+  assert.equal(player.xp, 0)
+  assert.equal(player.pendingUpgrade.choices.length, 3)
+  assert.equal(player.pendingUpgrade.choices[0].rarity, 'common')
+})
+
+test('pickUpgrade applies stat and clears pendingUpgrade', () => {
+  const room = new Room({ rng: () => 0 })
+  room.join('p1', 'Вася')
+  room.grantXp('p1', 50)
+  const before = room.snapshot().players[0]
+  const choice = before.pendingUpgrade.choices[0]
+  const ok = room.pickUpgrade('p1', choice.id)
+  const after = room.snapshot().players[0]
+  assert.equal(ok, true)
+  assert.equal(after.pendingUpgrade, null)
+  assert.equal(after[choice.stat], (before[choice.stat] ?? 0) + choice.value)
+})
+
+test('invalid pickUpgrade does not change player', () => {
+  const room = new Room({ rng: () => 0 })
+  room.join('p1', 'Вася')
+  room.grantXp('p1', 50)
+  const before = room.snapshot().players[0]
+  assert.equal(room.pickUpgrade('p1', 'nope'), false)
+  const after = room.snapshot().players[0]
+  assert.deepEqual(after.pendingUpgrade, before.pendingUpgrade)
+  assert.equal(after.speed, before.speed)
+})
+
+test('large xp gain queues level-ups one at a time', () => {
+  const room = new Room({ rng: () => 0 })
+  room.join('p1', 'Вася')
+  room.grantXp('p1', 170) // level 1 needs 50, level 2 needs 100 => reaches level 3 with 20 xp left
+  let player = room.snapshot().players[0]
+  assert.equal(player.level, 3)
+  assert.equal(player.xp, 20)
+  assert.ok(player.pendingUpgrade)
+  const first = player.pendingUpgrade.choices[0].id
+  room.pickUpgrade('p1', first)
+  player = room.snapshot().players[0]
+  assert.ok(player.pendingUpgrade) // second queued level
+  const second = player.pendingUpgrade.choices[0].id
+  assert.notEqual(second, first)
+  room.pickUpgrade('p1', second)
+  player = room.snapshot().players[0]
+  assert.equal(player.pendingUpgrade, null)
+})
