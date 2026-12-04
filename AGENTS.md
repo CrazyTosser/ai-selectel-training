@@ -12,7 +12,12 @@ See GAME.md
 ## Key Files
 - shared/src/constants.js — game constants (MAP_WIDTH, MAP_HEIGHT)
 - shared/src/protocol.js — socket.io event names (JOIN, LEAVE)
-- server/src/index.js — Express + socket.io setup, game loop
+- server/src/room.js — игроки, движение, снапшот состояния
+- server/src/server.js — Express + socket.io + тик 60 Гц
+- server/src/index.js — бутстрап сервера (запуск game server)
+- client/src/net.js — обёртка socket.io-клиента
+- client/src/render.js — отрисовка карты и игроков на canvas
+- client/src/input.js — перевод курсора в мировую цель и отправка MOVE
 - client/src/main.js — entry point
  
 ## Conventions
