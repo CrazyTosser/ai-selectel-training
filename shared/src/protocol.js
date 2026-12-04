@@ -1,2 +1,6 @@
 export const JOIN = 'join'
 export const LEAVE = 'leave'
+export const MOVE = 'move'
+export const WELCOME = 'welcome'
+export const STATE = 'state'
+export const ERROR = 'error'
