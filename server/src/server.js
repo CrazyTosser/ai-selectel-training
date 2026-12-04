@@ -1,0 +1,102 @@
+import { createServer } from 'node:http'
+import express from 'express'
+import { Server } from 'socket.io'
+import {
+  ERROR,
+  JOIN,
+  LEAVE,
+  MOVE,
+  NAME_MAX_LENGTH,
+  STATE,
+  TICK_RATE,
+  WELCOME
+} from '@game/shared'
+import { Room } from './room.js'
+
+export const createGameServer = ({ onJoin } = {}) => {
+  const app = express()
+  const httpServer = createServer(app)
+  const io = new Server(httpServer, {
+    cors: { origin: 'http://localhost:5173' }
+  })
+  const room = new Room()
+  const joined = new Map()
+  let tickTimer = null
+
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'ok' })
+  })
+
+  io.on('connection', (socket) => {
+    joined.set(socket.id, false)
+
+    socket.on(JOIN, (payload) => {
+      if (joined.get(socket.id)) return
+      const name = typeof payload?.name === 'string' ? payload.name.trim() : ''
+
+      if (name.length < 1 || name.length > NAME_MAX_LENGTH) {
+        socket.emit(ERROR, {
+          message: 'Имя должно быть от 1 до 16 символов'
+        })
+        return
+      }
+
+      joined.set(socket.id, true)
+      room.join(socket.id, name)
+      socket.emit(WELCOME, { id: socket.id })
+      socket.emit(STATE, room.snapshot())
+      onJoin?.(name)
+    })
+
+    socket.on(MOVE, (payload) => {
+      if (!joined.get(socket.id)) return
+      room.setTarget(socket.id, payload?.x, payload?.y)
+    })
+
+    const leave = () => {
+      joined.delete(socket.id)
+      room.leave(socket.id)
+    }
+
+    socket.on(LEAVE, leave)
+    socket.on('disconnect', leave)
+  })
+
+  const start = (port = 0) =>
+    new Promise((resolve, reject) => {
+      if (tickTimer) {
+        resolve(httpServer.address().port)
+        return
+      }
+
+      const onError = (error) => reject(error)
+      httpServer.once('error', onError)
+
+      httpServer.listen(port, () => {
+        httpServer.off('error', onError)
+        tickTimer = setInterval(() => {
+          room.step()
+          io.emit(STATE, room.snapshot())
+        }, 1000 / TICK_RATE)
+        resolve(httpServer.address().port)
+      })
+    })
+
+  const stop = () =>
+    new Promise((resolve) => {
+      if (tickTimer) {
+        clearInterval(tickTimer)
+        tickTimer = null
+      }
+
+      io.close(() => {
+        if (!httpServer.listening) {
+          resolve()
+          return
+        }
+        httpServer.close(() => resolve())
+      })
+    })
+
+  return { app, httpServer, io, room, start, stop }
+}
