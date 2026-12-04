@@ -28,7 +28,25 @@ const loop = () => {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyL' && !ui.isChatFocused()) ui.toggleLevelUp()
+  const target = e.target
+  const tag = target?.tagName
+  const isEditable =
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    target?.isContentEditable
+
+  if (
+    e.code === 'KeyL' &&
+    started &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.altKey &&
+    !isEditable &&
+    !ui.isChatFocused()
+  ) {
+    ui.toggleLevelUp()
+  }
 })
 
 form.addEventListener('submit', async (event) => {

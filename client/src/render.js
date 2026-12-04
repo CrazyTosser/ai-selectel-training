@@ -68,11 +68,11 @@ export const createRenderer = (canvas) => {
   const drawHpBar = (screenX, screenY, hp, maxHp, width) => {
     let safeHp = hp
     let safeMaxHp = maxHp
-    if (typeof safeMaxHp !== 'number' || safeMaxHp <= 0) {
+    if (!Number.isFinite(safeMaxHp) || safeMaxHp <= 0) {
       safeHp = 1
       safeMaxHp = 1
     }
-    if (typeof safeHp !== 'number') safeHp = 0
+    if (!Number.isFinite(safeHp)) safeHp = 0
 
     const ratio = clamp(safeHp / safeMaxHp, 0, 1)
     const fillColor = ratio <= 0.3 ? HP_LOW : lerpColor(HP_LOW, HP_FULL, ratio)
