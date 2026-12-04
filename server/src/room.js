@@ -38,10 +38,10 @@ export class Room {
 
   spawnResource() {
     const radius = RESOURCE_RADIUS
-    const minX = PLAYER_RADIUS
-    const maxX = MAP_WIDTH - PLAYER_RADIUS
-    const minY = PLAYER_RADIUS
-    const maxY = MAP_HEIGHT - PLAYER_RADIUS
+    const minX = RESOURCE_RADIUS
+    const maxX = MAP_WIDTH - RESOURCE_RADIUS
+    const minY = RESOURCE_RADIUS
+    const maxY = MAP_HEIGHT - RESOURCE_RADIUS
     const x = this.randomBetween(minX, maxX)
     const y = this.randomBetween(minY, maxY)
     return {
@@ -132,7 +132,6 @@ export class Room {
         const gainedXp = Math.round(baseXp * (player.loot || 1))
         this.grantXp(player, gainedXp)
         this.resources[i] = this.spawnResource()
-        break
       }
     }
   }

@@ -94,7 +94,13 @@ test('room spawns configured resources and exposes them in snapshot', () => {
 })
 
 test('player collects resource, gains xp, and resource respawns', () => {
-  const room = new Room({ rng: () => 0 }) // deterministic: xpMin and predictable positions
+  let calls = 0
+  const rng = () => {
+    calls += 1
+    // resource[0] at center; all other resources/join/spawn replacements far away
+    return calls <= 2 ? 0.5 : 0.01
+  }
+  const room = new Room({ rng }) // deterministic: xpMin and predictable positions
   room.join('p1', 'Вася')
   const resource = room.snapshot().resources[0]
   // place player on resource
@@ -114,7 +120,13 @@ test('player collects resource, gains xp, and resource respawns', () => {
 })
 
 test('pickup uses player radius + resource radius + pickupRange boundary', () => {
-  const room = new Room({ rng: () => 0 })
+  let calls = 0
+  const rng = () => {
+    calls += 1
+    // resource[0] at center; all other resources/join/spawn replacements far away
+    return calls <= 2 ? 0.5 : 0.01
+  }
+  const room = new Room({ rng })
   room.join('p1', 'Вася')
   const resource = room.snapshot().resources[0]
   const p = room.players.get('p1')
@@ -125,4 +137,30 @@ test('pickup uses player radius + resource radius + pickupRange boundary', () =>
   p.targetY = p.y
   room.step()
   assert.equal(room.snapshot().players[0].xp, 5)
+})
+
+test('resources spawn within RESOURCE_RADIUS bounds', () => {
+  const room = new Room({ rng: () => 0 })
+  const snap = room.snapshot()
+  for (const r of snap.resources) {
+    assert.equal(r.x, 8)
+    assert.equal(r.y, 8)
+  }
+})
+
+test('player collects multiple resources in range in one step', () => {
+  const room = new Room({ rng: () => 0.5 }) // all resources at center
+  room.join('p1', 'Вася')
+  const snap = room.snapshot()
+  const r0 = snap.resources[0]
+  const p = room.players.get('p1')
+  p.x = r0.x
+  p.y = r0.y
+  p.targetX = p.x
+  p.targetY = p.y
+  room.step()
+  const after = room.snapshot().players[0]
+  assert.equal(after.xp > 5, true)
+  assert.equal(after.level > 1, true)
+  assert.equal(room.snapshot().resources.length, 200)
 })
