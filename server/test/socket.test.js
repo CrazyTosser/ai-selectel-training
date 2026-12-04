@@ -6,13 +6,17 @@ import { createGameServer } from '../src/server.js'
 
 const waitFor = (socket, event, predicate = () => true) =>
   new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`timeout: ${event}`)), 3000)
+    let timer = null
     const handler = (payload) => {
       if (!predicate(payload)) return
       clearTimeout(timer)
       socket.off(event, handler)
       resolve(payload)
     }
+    timer = setTimeout(() => {
+      socket.off(event, handler)
+      reject(new Error(`timeout: ${event}`))
+    }, 3000)
     socket.on(event, handler)
   })
 
@@ -43,10 +47,47 @@ test('two clients see each other and move', async () => {
     assert.equal(left.players[0].name, 'Аня')
     a.emit('move', { x: 10, y: 10 })
     const afterLeave = await waitFor(a, 'state', (s) => s.players.length === 1)
-    assert.equal(afterLeave.players.length, 1)
+    assert.deepEqual(
+      afterLeave.players.map((p) => p.name),
+      ['Аня']
+    )
+    assert.ok(!afterLeave.players.some((p) => p.id === b.id))
   } finally {
     a.disconnect()
     b.disconnect()
+    await server.stop()
+  }
+})
+
+test('leave removes the player and ignores later move', async () => {
+  const server = createGameServer()
+  const port = await server.start(0)
+  const c = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  const d = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  try {
+    await Promise.all([waitFor(c, 'connect'), waitFor(d, 'connect')])
+    await Promise.all([join(c, 'Лена'), join(d, 'Игорь')])
+    const state = await waitFor(d, 'state', (s) => s.players.length === 2)
+    assert.deepEqual(state.players.map((p) => p.name).sort(), ['Игорь', 'Лена'])
+
+    c.emit('leave')
+    const left = await waitFor(d, 'state', (s) => s.players.length === 1)
+    assert.deepEqual(
+      left.players.map((p) => p.name),
+      ['Игорь']
+    )
+
+    c.emit('move', { x: 10, y: 10 })
+    await waitFor(d, 'state')
+    const afterMove = await waitFor(d, 'state')
+    assert.ok(!afterMove.players.some((p) => p.id === c.id))
+    assert.deepEqual(
+      afterMove.players.map((p) => p.name),
+      ['Игорь']
+    )
+  } finally {
+    c.disconnect()
+    d.disconnect()
     await server.stop()
   }
 })
@@ -61,6 +102,9 @@ test('rejects empty and too long names, ignores move before join', async () => {
     c.emit('join', { name: '   ' })
     const error = await waitFor(c, 'error')
     assert.match(error.message, /имя/i)
+    c.emit('join', { name: '' })
+    const empty = await waitFor(c, 'error')
+    assert.equal(empty.message, error.message)
     c.emit('join', { name: 'x'.repeat(17) })
     const long = await waitFor(c, 'error')
     assert.match(long.message, /16|длин/i)

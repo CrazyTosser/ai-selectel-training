@@ -1,8 +1,12 @@
 import { io } from 'socket.io-client'
 import { ERROR, JOIN, MOVE, STATE, WELCOME } from '@game/shared'
 
+const CONNECT_TIMEOUT = 5000
+
 export const createNet = (url = 'http://localhost:3000') => {
   let socket = null
+  let joined = false
+  let pending = null
   const stateHandlers = new Set()
 
   const getSocket = () => {
@@ -12,6 +16,10 @@ export const createNet = (url = 'http://localhost:3000') => {
     socket.on(STATE, (state) => {
       stateHandlers.forEach((handler) => handler(state))
     })
+    socket.on('disconnect', () => {
+      joined = false
+      if (pending) pending.fail('Соединение с сервером потеряно')
+    })
 
     return socket
   }
@@ -19,11 +27,11 @@ export const createNet = (url = 'http://localhost:3000') => {
   const connect = (name) =>
     new Promise((resolve, reject) => {
       const current = getSocket()
-      let settled = false
 
       const settle = () => {
-        if (settled) return false
-        settled = true
+        if (!pending) return false
+        pending = null
+        clearTimeout(timer)
         current.off(WELCOME, onWelcome)
         current.off(ERROR, onError)
         current.off('connect_error', onConnectError)
@@ -31,27 +39,35 @@ export const createNet = (url = 'http://localhost:3000') => {
         return true
       }
 
+      const fail = (message) => {
+        if (!settle()) return
+        reject(new Error(message))
+      }
+
       const onWelcome = (payload) => {
-        settle()
+        if (!settle()) return
+        joined = true
         resolve(payload)
       }
 
       const onError = (payload) => {
-        settle()
-        reject(
-          new Error(payload?.message || 'Не удалось присоединиться к игре')
-        )
+        joined = false
+        fail(payload?.message || 'Не удалось присоединиться к игре')
       }
 
       const onConnectError = () => {
-        settle()
-        reject(new Error('Не удалось подключиться к серверу'))
+        fail('Не удалось подключиться к серверу')
       }
 
       const onConnect = () => {
         current.emit(JOIN, { name })
       }
 
+      const timer = setTimeout(() => {
+        fail('Не удалось подключиться к серверу: истекло время ожидания')
+      }, CONNECT_TIMEOUT)
+
+      pending = { fail }
       current.on(WELCOME, onWelcome)
       current.on(ERROR, onError)
       current.on('connect_error', onConnectError)
@@ -70,10 +86,13 @@ export const createNet = (url = 'http://localhost:3000') => {
   }
 
   const sendMove = (x, y) => {
+    if (!joined) return
     getSocket().emit(MOVE, { x, y })
   }
 
   const disconnect = () => {
+    if (pending) pending.fail('Соединение с сервером потеряно')
+    joined = false
     if (!socket) return
     socket.disconnect()
     socket = null

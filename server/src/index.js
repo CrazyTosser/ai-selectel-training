@@ -6,6 +6,12 @@ const PORT = Number(process.env.PORT) || 3000
 const { start } = createGameServer({
   onJoin: (name) => {
     console.log(`[server] join: ${name}`)
+  },
+  onConnect: (id) => {
+    console.log(`[server] socket connected: ${id}`)
+  },
+  onDisconnect: (id) => {
+    console.log(`[server] socket disconnected: ${id}`)
   }
 })
 

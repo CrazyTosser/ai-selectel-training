@@ -13,7 +13,7 @@ import {
 } from '@game/shared'
 import { Room } from './room.js'
 
-export const createGameServer = ({ onJoin } = {}) => {
+export const createGameServer = ({ onJoin, onConnect, onDisconnect } = {}) => {
   const app = express()
   const httpServer = createServer(app)
   const io = new Server(httpServer, {
@@ -29,6 +29,7 @@ export const createGameServer = ({ onJoin } = {}) => {
 
   io.on('connection', (socket) => {
     joined.set(socket.id, false)
+    onConnect?.(socket.id)
 
     socket.on(JOIN, (payload) => {
       if (joined.get(socket.id)) return
@@ -59,7 +60,10 @@ export const createGameServer = ({ onJoin } = {}) => {
     }
 
     socket.on(LEAVE, leave)
-    socket.on('disconnect', leave)
+    socket.on('disconnect', () => {
+      leave()
+      onDisconnect?.(socket.id)
+    })
   })
 
   const start = (port = 0) =>
