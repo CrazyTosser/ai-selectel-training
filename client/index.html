@@ -62,6 +62,36 @@
       style="display: block; width: 100vw; height: 100vh"
     ></canvas>
     <div
+      id="stats-hud"
+      class="hud-panel"
+      style="
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        min-width: 180px;
+        display: none;
+      "
+    >
+      <div id="hud-level">Level: 1</div>
+      <div id="hud-hp">HP: 100/100</div>
+      <div id="hud-xp-text">XP: 0/50</div>
+      <div
+        style="
+          margin-top: 6px;
+          height: 8px;
+          background: #181825;
+          border: 1px solid #45475a;
+          border-radius: 999px;
+          overflow: hidden;
+        "
+      >
+        <div
+          id="hud-xp-bar"
+          style="height: 100%; width: 0%; background: #89b4fa"
+        ></div>
+      </div>
+    </div>
+    <div
       id="leaderboard"
       class="hud-panel"
       style="

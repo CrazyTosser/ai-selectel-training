@@ -12,7 +12,10 @@ const errorBox = document.querySelector('#join-error')
 
 const net = createNet()
 const renderer = createRenderer(canvas)
-const ui = createUI({ onSendChat: () => {} })
+const ui = createUI({
+  onSendChat: () => {},
+  onPickUpgrade: (choiceId) => net.sendUpgradePick(choiceId)
+})
 let latestState = null
 let selfId = null
 let started = false
@@ -26,28 +29,6 @@ const loop = () => {
   renderer.render(latestState, selfId)
   requestAnimationFrame(loop)
 }
-
-window.addEventListener('keydown', (e) => {
-  const target = e.target
-  const tag = target?.tagName
-  const isEditable =
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
-    target?.isContentEditable
-
-  if (
-    e.code === 'KeyL' &&
-    started &&
-    !e.metaKey &&
-    !e.ctrlKey &&
-    !e.altKey &&
-    !isEditable &&
-    !ui.isChatFocused()
-  ) {
-    ui.toggleLevelUp()
-  }
-})
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault()

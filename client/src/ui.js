@@ -1,13 +1,29 @@
 const SELF_COLOR = '#a6e3a1'
 const OTHER_COLOR = '#cdd6f4'
 
-const LEVELUP_CHOICES = [
-  { label: '+Скорость', rarity: 'common' },
-  { label: '+Урон', rarity: 'uncommon' },
-  { label: '+Крит', rarity: 'rare' }
-]
+const STAT_LABELS = {
+  speed: 'Скорость',
+  maxHp: 'Макс. HP',
+  damage: 'Урон',
+  regen: 'Реген',
+  armor: 'Броня',
+  attackRange: 'Дальность',
+  attackSpeed: 'Скор. атаки',
+  loot: 'Добыча',
+  crit: 'Крит',
+  pickupRange: 'Радиус сбора'
+}
 
-export const createUI = ({ onSendChat } = {}) => {
+const labelForStat = (stat) => STAT_LABELS[stat] ?? stat
+
+const formatValue = (choice) => {
+  const value = choice?.value
+  if (!Number.isFinite(value)) return '0'
+  if (Number.isInteger(value)) return String(value)
+  return String(Number(value.toFixed(2)))
+}
+
+export const createUI = ({ onSendChat, onPickUpgrade } = {}) => {
   const leaderboard = document.querySelector('#leaderboard')
   const leaderboardList = document.querySelector('#leaderboard-list')
   const chat = document.querySelector('#chat')
@@ -16,6 +32,11 @@ export const createUI = ({ onSendChat } = {}) => {
   const chatInput = document.querySelector('#chat-input')
   const levelupOverlay = document.querySelector('#levelup-overlay')
   const levelupChoices = document.querySelector('#levelup-choices')
+  const statsHud = document.querySelector('#stats-hud')
+  const hudLevel = document.querySelector('#hud-level')
+  const hudHp = document.querySelector('#hud-hp')
+  const hudXpText = document.querySelector('#hud-xp-text')
+  const hudXpBar = document.querySelector('#hud-xp-bar')
 
   const renderLeaderboard = (players, selfId) => {
     if (!leaderboardList) return
@@ -37,6 +58,27 @@ export const createUI = ({ onSendChat } = {}) => {
     })
   }
 
+  const renderStatsHud = (selfPlayer) => {
+    if (!statsHud) return
+    if (!selfPlayer) {
+      statsHud.style.display = 'none'
+      return
+    }
+
+    const level = selfPlayer.level ?? 1
+    const hp = Math.round(selfPlayer.hp ?? 100)
+    const maxHp = selfPlayer.maxHp ?? 100
+    const xp = selfPlayer.xp ?? 0
+    const xpToNext = selfPlayer.xpToNext ?? 50
+    const ratio = xpToNext > 0 ? Math.max(0, Math.min(1, xp / xpToNext)) : 0
+
+    if (hudLevel) hudLevel.textContent = `Level: ${level}`
+    if (hudHp) hudHp.textContent = `HP: ${hp}/${maxHp}`
+    if (hudXpText) hudXpText.textContent = `XP: ${xp}/${xpToNext}`
+    if (hudXpBar) hudXpBar.style.width = `${ratio * 100}%`
+    statsHud.style.display = 'block'
+  }
+
   const addChatMessage = ({ self, text }) => {
     if (!chatMessages) return
     const message = document.createElement('div')
@@ -46,37 +88,50 @@ export const createUI = ({ onSendChat } = {}) => {
     chatMessages.scrollTop = chatMessages.scrollHeight
   }
 
-  const openLevelUp = () => {
+  let currentLevelUpKey = ''
+
+  const openLevelUp = (choices) => {
     if (!levelupOverlay || !levelupChoices) return
+    const list = Array.isArray(choices) ? choices : []
+    const key = list.map((choice) => choice?.id ?? '').join('|')
+    if (
+      key &&
+      key === currentLevelUpKey &&
+      levelupOverlay.style.display === 'flex'
+    ) {
+      return
+    }
+
     levelupChoices.innerHTML = ''
-    LEVELUP_CHOICES.forEach(({ label, rarity }) => {
+    list.forEach((choice) => {
       const button = document.createElement('button')
       button.type = 'button'
-      button.className = `levelup-btn ${rarity}`
-      button.textContent = `${label} (${rarity})`
+      button.className = `levelup-btn ${choice?.rarity ?? 'common'}`
+      button.textContent = `${labelForStat(choice?.stat)} +${formatValue(choice)} (${choice?.rarity ?? 'common'})`
       button.addEventListener('click', () => {
-        closeLevelUp()
+        onPickUpgrade?.(choice?.id)
       })
       levelupChoices.appendChild(button)
     })
+    currentLevelUpKey = key
     levelupOverlay.style.display = 'flex'
   }
 
   const closeLevelUp = () => {
     if (!levelupOverlay) return
     levelupOverlay.style.display = 'none'
+    if (levelupChoices) levelupChoices.innerHTML = ''
+    currentLevelUpKey = ''
   }
 
-  const toggleLevelUp = () => {
-    if (!levelupOverlay) return
-    if (levelupOverlay.style.display === 'flex') {
-      closeLevelUp()
+  const syncLevelUp = (selfPlayer) => {
+    const choices = selfPlayer?.pendingUpgrade?.choices
+    if (Array.isArray(choices) && choices.length > 0) {
+      openLevelUp(choices)
       return
     }
-    openLevelUp()
+    closeLevelUp()
   }
-
-  const isLevelUpOpen = () => levelupOverlay?.style.display === 'flex'
 
   const isChatFocused = () => document.activeElement === chatInput
 
@@ -86,7 +141,11 @@ export const createUI = ({ onSendChat } = {}) => {
   }
 
   const update = (state, selfId) => {
-    renderLeaderboard(state?.players, selfId)
+    const players = Array.isArray(state?.players) ? state.players : []
+    const selfPlayer = players.find((player) => player?.id === selfId) ?? null
+    renderLeaderboard(players, selfId)
+    renderStatsHud(selfPlayer)
+    syncLevelUp(selfPlayer)
   }
 
   if (chatForm) {
@@ -100,5 +159,5 @@ export const createUI = ({ onSendChat } = {}) => {
     })
   }
 
-  return { showGameHud, update, toggleLevelUp, isLevelUpOpen, isChatFocused }
+  return { showGameHud, update, isChatFocused }
 }

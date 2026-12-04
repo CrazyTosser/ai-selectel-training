@@ -1,5 +1,5 @@
 import { io } from 'socket.io-client'
-import { ERROR, JOIN, MOVE, STATE, WELCOME } from '@game/shared'
+import { ERROR, JOIN, MOVE, STATE, UPGRADE_PICK, WELCOME } from '@game/shared'
 
 const CONNECT_TIMEOUT = 5000
 
@@ -90,6 +90,11 @@ export const createNet = (url = 'http://localhost:3000') => {
     getSocket().emit(MOVE, { x, y })
   }
 
+  const sendUpgradePick = (choiceId) => {
+    if (!joined) return
+    getSocket().emit(UPGRADE_PICK, { choiceId })
+  }
+
   const disconnect = () => {
     if (pending) pending.fail('Соединение с сервером потеряно')
     joined = false
@@ -98,5 +103,5 @@ export const createNet = (url = 'http://localhost:3000') => {
     socket = null
   }
 
-  return { connect, onState, sendMove, disconnect }
+  return { connect, onState, sendMove, sendUpgradePick, disconnect }
 }
