@@ -10,7 +10,8 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@game/shared": "*"
+    "@game/shared": "*",
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "vite": "^7.1.0"

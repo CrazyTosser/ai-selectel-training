@@ -1,19 +1,47 @@
-import { MAP_HEIGHT, MAP_WIDTH } from '@game/shared'
-
-console.log(`[client] started (map ${MAP_WIDTH}x${MAP_HEIGHT})`)
+import { attachInput } from './input.js'
+import { createNet } from './net.js'
+import { createRenderer } from './render.js'
 
 const canvas = document.querySelector('#game')
-const ctx = canvas.getContext('2d')
+const overlay = document.querySelector('#overlay')
+const form = document.querySelector('#join')
+const nameInput = document.querySelector('#name')
+const submitButton = form.querySelector('button')
+const errorBox = document.querySelector('#join-error')
 
-function draw() {
-  canvas.width = window.innerWidth
-  canvas.height = window.innerHeight
-  ctx.fillStyle = '#1e1e2e'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.fillStyle = '#89b4fa'
-  ctx.font = '20px sans-serif'
-  ctx.fillText('Game scaffold', 24, 40)
+const net = createNet()
+const renderer = createRenderer(canvas)
+let latestState = null
+let selfId = null
+let started = false
+
+net.onState((state) => {
+  latestState = state
+})
+
+const loop = () => {
+  renderer.render(latestState, selfId)
+  requestAnimationFrame(loop)
 }
 
-window.addEventListener('resize', draw)
-draw()
+form.addEventListener('submit', async (event) => {
+  event.preventDefault()
+
+  errorBox.textContent = ''
+  submitButton.disabled = true
+
+  try {
+    const { id } = await net.connect(nameInput.value)
+    selfId = id
+    overlay.style.display = 'none'
+
+    if (!started) {
+      started = true
+      attachInput(canvas, renderer.getCamera, net.sendMove)
+      requestAnimationFrame(loop)
+    }
+  } catch (error) {
+    errorBox.textContent = error.message
+    submitButton.disabled = false
+  }
+})
