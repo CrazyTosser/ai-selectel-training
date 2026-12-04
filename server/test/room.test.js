@@ -84,3 +84,45 @@ test('leave removes the player and snapshot rounds coordinates', () => {
   room.leave('p1')
   assert.deepEqual(room.snapshot().players, [])
 })
+
+test('room spawns configured resources and exposes them in snapshot', () => {
+  const room = new Room({ rng: () => 0.5 })
+  const snap = room.snapshot()
+  assert.equal(snap.resources.length, 200)
+  assert.equal(typeof snap.resources[0].id, 'string')
+  assert.equal(snap.resources[0].radius, 8)
+})
+
+test('player collects resource, gains xp, and resource respawns', () => {
+  const room = new Room({ rng: () => 0 }) // deterministic: xpMin and predictable positions
+  room.join('p1', 'Вася')
+  const resource = room.snapshot().resources[0]
+  // place player on resource
+  room.players.get('p1').x = resource.x
+  room.players.get('p1').y = resource.y
+  room.players.get('p1').targetX = resource.x
+  room.players.get('p1').targetY = resource.y
+  room.step()
+  const after = room.snapshot()
+  const player = after.players[0]
+  assert.equal(player.xp, 5)
+  assert.equal(after.resources.length, 200)
+  assert.equal(
+    after.resources.some((r) => r.id === resource.id),
+    false
+  )
+})
+
+test('pickup uses player radius + resource radius + pickupRange boundary', () => {
+  const room = new Room({ rng: () => 0 })
+  room.join('p1', 'Вася')
+  const resource = room.snapshot().resources[0]
+  const p = room.players.get('p1')
+  p.pickupRange = 10
+  p.x = resource.x + (20 + 8 + 10) - 0.1
+  p.y = resource.y
+  p.targetX = p.x
+  p.targetY = p.y
+  room.step()
+  assert.equal(room.snapshot().players[0].xp, 5)
+})
