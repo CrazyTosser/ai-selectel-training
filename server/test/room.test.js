@@ -218,3 +218,40 @@ test('large xp gain queues level-ups one at a time', () => {
   player = room.snapshot().players[0]
   assert.equal(player.pendingUpgrade, null)
 })
+
+test('maxHp upgrade increases both maxHp and hp by the same amount', () => {
+  const room = new Room({ rng: () => 0 })
+  room.join('p1', 'Вася')
+  room.grantXp('p1', 50)
+  const beforePlayer = room.players.get('p1')
+  const beforeMaxHp = beforePlayer.maxHp
+  const beforeHp = beforePlayer.hp
+  const choice = beforePlayer.pendingUpgrade.choices.find(
+    (c) => c.stat === 'maxHp'
+  )
+  assert.ok(choice, 'expected a maxHp choice')
+  const ok = room.pickUpgrade('p1', choice.id)
+  const after = room.snapshot().players[0]
+  assert.equal(ok, true)
+  assert.equal(after.maxHp, beforeMaxHp + choice.value)
+  assert.equal(after.hp, beforeHp + choice.value)
+  assert.equal(after.pendingUpgrade, null)
+})
+
+test('regen heals hp over time and clamps to maxHp', () => {
+  const room = new Room({ rng: () => 0.99 })
+  room.join('p1', 'Вася')
+  room.resources = []
+  const p = room.players.get('p1')
+  p.regen = 2
+  p.hp = 90
+  p.maxHp = 100
+  p.targetX = p.x
+  p.targetY = p.y
+
+  room.step(0.5) // +1 hp
+  assert.equal(room.snapshot().players[0].hp, 91)
+
+  room.step(10) // would add +20, but must clamp to maxHp
+  assert.equal(room.snapshot().players[0].hp, 100)
+})
