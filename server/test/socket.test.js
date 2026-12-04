@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { io as ioClient } from 'socket.io-client'
-import { TICK_RATE } from '@game/shared'
+import { JOIN, STATE, TICK_RATE, UPGRADE_PICK, WELCOME } from '@game/shared'
 import { createGameServer } from '../src/server.js'
 
 const waitFor = (socket, event, predicate = () => true) =>
@@ -143,6 +143,41 @@ test('state keeps arriving at the tick rate', async () => {
     assert.ok(count >= TICK_RATE * 0.25, `states in 500ms: ${count}`)
   } finally {
     d.disconnect()
+    await server.stop()
+  }
+})
+
+test('upgrade:pick applies a pending choice from state', async () => {
+  const server = createGameServer()
+  const port = await server.start(0)
+  const url = `http://localhost:${port}`
+  const socket = ioClient(url, { autoConnect: false })
+
+  try {
+    const states = []
+    socket.on(STATE, (s) => states.push(s))
+    const connected = new Promise((resolve) => socket.on('connect', resolve))
+    socket.connect()
+    await connected
+    socket.emit(JOIN, { name: 'Вася' })
+    await new Promise((resolve) => socket.on(WELCOME, resolve))
+
+    server.room.grantXp(socket.id, 50)
+    // wait for next state tick
+    await new Promise((r) => setTimeout(r, 80))
+    const pendingIndex = states.findIndex((s) => s.players[0]?.pendingUpgrade)
+    assert.ok(pendingIndex >= 0)
+    const choice = states[pendingIndex].players[0].pendingUpgrade.choices[0]
+
+    socket.emit(UPGRADE_PICK, { choiceId: choice.id })
+    await new Promise((r) => setTimeout(r, 80))
+    const after = states
+      .slice(pendingIndex + 1)
+      .reverse()
+      .find((s) => s.players[0] && !s.players[0].pendingUpgrade)
+    assert.ok(after)
+  } finally {
+    socket.disconnect()
     await server.stop()
   }
 })

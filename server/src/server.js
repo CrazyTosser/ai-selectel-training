@@ -9,6 +9,7 @@ import {
   NAME_MAX_LENGTH,
   STATE,
   TICK_RATE,
+  UPGRADE_PICK,
   WELCOME
 } from '@game/shared'
 import { Room } from './room.js'
@@ -52,6 +53,11 @@ export const createGameServer = ({ onJoin, onConnect, onDisconnect } = {}) => {
     socket.on(MOVE, (payload) => {
       if (!joined.get(socket.id)) return
       room.setTarget(socket.id, payload?.x, payload?.y)
+    })
+
+    socket.on(UPGRADE_PICK, (payload) => {
+      if (!joined.get(socket.id)) return
+      room.pickUpgrade(socket.id, payload?.choiceId)
     })
 
     const leave = () => {
