@@ -1,4 +1,6 @@
 import {
+  BULLET_RADIUS,
+  BULLET_SPEED,
   MAP_HEIGHT,
   MAP_WIDTH,
   PLAYER_BASE_STATS,
@@ -30,8 +32,10 @@ export class Room {
     this.rng = rng
     this.players = new Map()
     this.resources = []
+    this.bullets = []
     this._resourceId = 0
     this._upgradeId = 0
+    this._bulletId = 0
     this.spawnResources()
   }
 
@@ -79,7 +83,15 @@ export class Room {
       ...PLAYER_BASE_STATS,
       xpToNext: XP_PER_LEVEL,
       pendingUpgrade: null,
-      pendingLevels: 0
+      pendingLevels: 0,
+      alive: true,
+      respawnTimer: 0,
+      aimX: x,
+      aimY: y,
+      lastAimX: 0,
+      lastAimY: 0,
+      hasAim: false,
+      fireCooldown: 0
     }
     // ensure base stats from constants are the source of truth for defaults
     player.level = PLAYER_BASE_STATS.level
@@ -109,6 +121,17 @@ export class Room {
 
     player.targetX = clamp(x, MIN_X, MAX_X)
     player.targetY = clamp(y, MIN_Y, MAX_Y)
+
+    player.aimX = clamp(x, MIN_X, MAX_X)
+    player.aimY = clamp(y, MIN_Y, MAX_Y)
+    const aimDx = player.aimX - player.x
+    const aimDy = player.aimY - player.y
+    const aimDistance = Math.hypot(aimDx, aimDy)
+    if (aimDistance > PLAYER_RADIUS) {
+      player.lastAimX = aimDx / aimDistance
+      player.lastAimY = aimDy / aimDistance
+      player.hasAim = true
+    }
   }
 
   stop(id) {
@@ -117,6 +140,41 @@ export class Room {
 
     player.targetX = player.x
     player.targetY = player.y
+  }
+
+  aimDirection(player) {
+    if (player.hasAim === false) return null
+
+    const dx = player.aimX - player.x
+    const dy = player.aimY - player.y
+    const distance = Math.hypot(dx, dy)
+    if (distance > PLAYER_RADIUS) {
+      return { x: dx / distance, y: dy / distance }
+    }
+
+    return { x: player.lastAimX, y: player.lastAimY }
+  }
+
+  fire(player) {
+    const dir = this.aimDirection(player)
+    if (!dir) return false
+
+    const bullet = {
+      id: `b${++this._bulletId}`,
+      ownerId: player.id,
+      x: player.x + dir.x * (PLAYER_RADIUS + BULLET_RADIUS),
+      y: player.y + dir.y * (PLAYER_RADIUS + BULLET_RADIUS),
+      vx: dir.x * BULLET_SPEED,
+      vy: dir.y * BULLET_SPEED,
+      radius: BULLET_RADIUS,
+      damage: player.damage,
+      crit: player.crit,
+      rangeLeft: player.attackRange
+    }
+
+    this.bullets.push(bullet)
+    player.fireCooldown = 1 / Math.max(player.attackSpeed, 0.05)
+    return true
   }
 
   rollRarity() {
@@ -224,6 +282,8 @@ export class Room {
 
   step(dt = 1 / TICK_RATE) {
     for (const player of this.players.values()) {
+      if (player.alive === false) continue
+
       const dx = player.targetX - player.x
       const dy = player.targetY - player.y
       const distance = Math.hypot(dx, dy)
@@ -243,6 +303,9 @@ export class Room {
       this.collectResources(player)
 
       player.hp = Math.min(player.maxHp, player.hp + player.regen * dt)
+
+      player.fireCooldown -= dt
+      if (player.fireCooldown <= 0) this.fire(player)
     }
   }
 
@@ -274,6 +337,13 @@ export class Room {
         x: round(resource.x),
         y: round(resource.y),
         radius: resource.radius
+      })),
+      bullets: this.bullets.map((bullet) => ({
+        id: bullet.id,
+        x: round(bullet.x),
+        y: round(bullet.y),
+        radius: bullet.radius,
+        ownerId: bullet.ownerId
       }))
     }
   }

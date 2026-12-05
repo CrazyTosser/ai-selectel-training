@@ -6,6 +6,10 @@ export const PLAYER_SPEED = 3
 export const PLAYER_RADIUS = 20
 export const NAME_MAX_LENGTH = 16
 
+export const BULLET_SPEED = 720
+export const BULLET_RADIUS = 5
+export const RESPAWN_DELAY = 3
+
 export const RESOURCE_COUNT = 200
 export const RESOURCE_RADIUS = 8
 export const XP_MIN = 5

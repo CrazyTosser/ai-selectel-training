@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  BULLET_RADIUS,
   MAP_HEIGHT,
   MAP_WIDTH,
   PLAYER_RADIUS,
@@ -271,4 +272,62 @@ test('regen heals hp over time and clamps to maxHp', () => {
 
   room.step(10) // would add +20, but must clamp to maxHp
   assert.equal(room.snapshot().players[0].hp, 100)
+})
+
+test('auto fire creates a bullet toward the cursor only after MOVE', () => {
+  const room = new Room({ rng: () => 0.5 })
+  room.resources = []
+  room.join('p1', 'Вася')
+  const p = room.players.get('p1')
+  p.x = 1000
+  p.y = 1000
+  p.targetX = 1000
+  p.targetY = 1000
+  p.speed = 0
+
+  room.step()
+  assert.equal(room.bullets.length, 0)
+
+  room.setTarget('p1', 1100, 1000)
+  room.step()
+  assert.equal(room.bullets.length, 1)
+
+  const bullet = room.bullets[0]
+  assert.equal(bullet.ownerId, 'p1')
+  assert.equal(bullet.radius, BULLET_RADIUS)
+  assert.ok(bullet.x > p.x)
+  assert.ok(Math.abs(bullet.y - p.y) < 1)
+
+  const snap = room.snapshot().bullets[0]
+  assert.equal(snap.id, bullet.id)
+  assert.equal(snap.ownerId, 'p1')
+  assert.equal(snap.radius, BULLET_RADIUS)
+})
+
+test('attackSpeed sets the firing interval', () => {
+  const room = new Room({ rng: () => 0.5 })
+  room.resources = []
+  room.join('p1', 'Вася')
+  const p = room.players.get('p1')
+  p.x = 1000
+  p.y = 1000
+  p.targetX = 1000
+  p.targetY = 1000
+  p.speed = 0
+  p.attackSpeed = 1
+  p.attackRange = 10000
+  room.setTarget('p1', 1100, 1000)
+
+  room.step(0.5)
+  assert.equal(room.bullets.length, 1)
+  room.step(0.5)
+  assert.equal(room.bullets.length, 1)
+  room.step(0.5)
+  assert.equal(room.bullets.length, 2)
+
+  p.attackSpeed = 2
+  p.fireCooldown = 0
+  room.step(0.5)
+  room.step(0.5)
+  assert.equal(room.bullets.length, 4)
 })
