@@ -5,12 +5,23 @@ const BACKGROUND_COLOR = '#11111b'
 const GRID_COLOR = '#1e1e2e'
 const SELF_COLOR = '#a6e3a1'
 const OTHER_COLOR = '#f38ba8'
+const DEAD_COLOR = '#9399b2'
 const RESOURCE_COLOR = '#f9e2af'
 const NAME_COLOR = '#cdd6f4'
 const HP_BG = '#1e1e2e'
 const HP_FULL = '#a6e3a1'
 const HP_LOW = '#f38ba8'
 const GRID_SIZE = 200
+
+export const playerVisual = (player, selfId) => {
+  if (player.alive === false) {
+    return { color: DEAD_COLOR, alpha: 0.35 }
+  }
+  return {
+    color: player.id === selfId ? SELF_COLOR : OTHER_COLOR,
+    alpha: 1
+  }
+}
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
@@ -100,7 +111,12 @@ export const createRenderer = (canvas) => {
       return
     }
 
-    ctx.fillStyle = player.id === selfId ? SELF_COLOR : OTHER_COLOR
+    const visual = playerVisual(player, selfId)
+
+    ctx.save()
+    ctx.globalAlpha = visual.alpha
+
+    ctx.fillStyle = visual.color
     ctx.beginPath()
     ctx.arc(screenX, screenY, PLAYER_RADIUS, 0, Math.PI * 2)
     ctx.fill()
@@ -110,7 +126,9 @@ export const createRenderer = (canvas) => {
     ctx.textAlign = 'center'
     ctx.fillText(player.name, screenX, screenY - PLAYER_RADIUS - 8)
 
-    if (player.id === selfId) {
+    ctx.restore()
+
+    if (player.id === selfId && player.alive !== false) {
       drawHpBar(screenX, screenY, player.hp, player.maxHp, PLAYER_RADIUS * 2)
     }
   }

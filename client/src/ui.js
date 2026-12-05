@@ -23,6 +23,14 @@ const formatValue = (choice) => {
   return String(Number(value.toFixed(2)))
 }
 
+export const respawnLabel = (player) => {
+  if (!player || player.alive !== false) return ''
+  const seconds = Number.isFinite(player.respawnIn)
+    ? Math.max(0, player.respawnIn)
+    : 0
+  return `Возрождение: ${seconds.toFixed(1)}с`
+}
+
 export const createUI = ({ onSendChat, onPickUpgrade } = {}) => {
   const leaderboard = document.querySelector('#leaderboard')
   const leaderboardList = document.querySelector('#leaderboard-list')
@@ -37,6 +45,7 @@ export const createUI = ({ onSendChat, onPickUpgrade } = {}) => {
   const hudHp = document.querySelector('#hud-hp')
   const hudXpText = document.querySelector('#hud-xp-text')
   const hudXpBar = document.querySelector('#hud-xp-bar')
+  const hudStatus = document.querySelector('#hud-status')
 
   const renderLeaderboard = (players, selfId) => {
     if (!leaderboardList) return
@@ -76,6 +85,13 @@ export const createUI = ({ onSendChat, onPickUpgrade } = {}) => {
     if (hudHp) hudHp.textContent = `HP: ${hp}/${maxHp}`
     if (hudXpText) hudXpText.textContent = `XP: ${xp}/${xpToNext}`
     if (hudXpBar) hudXpBar.style.width = `${ratio * 100}%`
+
+    const statusText = respawnLabel(selfPlayer)
+    if (hudStatus) {
+      hudStatus.textContent = statusText
+      hudStatus.style.display = statusText ? 'block' : 'none'
+    }
+
     statsHud.style.display = 'block'
   }
 
