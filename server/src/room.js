@@ -177,6 +177,52 @@ export class Room {
     return true
   }
 
+  applyBulletHit(target, bullet) {
+    const isCrit = this.rng() < clamp(bullet.crit, 0, 1)
+    const raw = bullet.damage * (isCrit ? 2 : 1)
+    const dealt = Math.max(0, raw - target.armor)
+    target.hp = Math.max(0, target.hp - dealt)
+    return { dealt, crit: isCrit }
+  }
+
+  updateBullets(dt) {
+    const remaining = []
+
+    for (const bullet of this.bullets) {
+      const dx = bullet.vx * dt
+      const dy = bullet.vy * dt
+      bullet.x += dx
+      bullet.y += dy
+      bullet.rangeLeft -= Math.hypot(dx, dy)
+
+      if (
+        bullet.rangeLeft <= 0 ||
+        bullet.x < 0 ||
+        bullet.x > MAP_WIDTH ||
+        bullet.y < 0 ||
+        bullet.y > MAP_HEIGHT
+      ) {
+        continue
+      }
+
+      let hit = false
+      for (const player of this.players.values()) {
+        if (player.id === bullet.ownerId) continue
+        if (player.alive === false) continue
+        const distance = Math.hypot(player.x - bullet.x, player.y - bullet.y)
+        if (distance < PLAYER_RADIUS + bullet.radius) {
+          this.applyBulletHit(player, bullet)
+          hit = true
+          break
+        }
+      }
+
+      if (!hit) remaining.push(bullet)
+    }
+
+    this.bullets = remaining
+  }
+
   rollRarity() {
     const total = Object.values(RARITY_WEIGHTS).reduce((sum, n) => sum + n, 0)
     let roll = this.rng() * total
@@ -307,6 +353,8 @@ export class Room {
       player.fireCooldown -= dt
       if (player.fireCooldown <= 0) this.fire(player)
     }
+
+    this.updateBullets(dt)
   }
 
   snapshot() {

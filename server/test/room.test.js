@@ -331,3 +331,85 @@ test('attackSpeed sets the firing interval', () => {
   room.step(0.5)
   assert.equal(room.bullets.length, 4)
 })
+
+const setupDuel = ({ crit = 0.99, damage = 10, armor = 0 } = {}) => {
+  const room = new Room({ rng: () => 0.99 })
+  room.resources = []
+  room.join('p1', 'Аня')
+  room.join('p2', 'Боря')
+  const a = room.players.get('p1')
+  const b = room.players.get('p2')
+  Object.assign(a, {
+    x: 1000,
+    y: 1000,
+    targetX: 1000,
+    targetY: 1000,
+    speed: 0,
+    regen: 0,
+    damage,
+    crit,
+    armor: 0,
+    attackSpeed: 1,
+    attackRange: 300,
+    fireCooldown: 0,
+    aimX: 1100,
+    aimY: 1000,
+    hasAim: true
+  })
+  Object.assign(b, {
+    x: 1100,
+    y: 1000,
+    targetX: 1100,
+    targetY: 1000,
+    speed: 0,
+    regen: 0,
+    armor,
+    hp: 100,
+    maxHp: 100
+  })
+  room.rng = () => 0.99
+  return { room, a, b }
+}
+
+test('bullet hit subtracts armor from damage', () => {
+  const { room, a, b } = setupDuel({ armor: 4 })
+  room.rng = () => 0.99
+  assert.equal(room.fire(a), true)
+  room.step(0.1)
+  assert.equal(b.hp, 94)
+  assert.equal(room.bullets.length, 0)
+})
+
+test('critical hit doubles damage before armor', () => {
+  const { room, a, b } = setupDuel({ armor: 3 })
+  room.rng = () => 0
+  room.fire(a)
+  room.step(0.1)
+  assert.equal(b.hp, 83)
+})
+
+test('armor cannot make damage negative', () => {
+  const { room, a, b } = setupDuel({ damage: 5, armor: 10 })
+  room.rng = () => 0.99
+  room.fire(a)
+  room.step(0.1)
+  assert.equal(b.hp, 100)
+  assert.equal(room.bullets.length, 0)
+})
+
+test('owner is immune to their own bullet', () => {
+  const { room, a } = setupDuel()
+  a.hasAim = true
+  room.fire(a)
+  room.step(1)
+  assert.equal(a.hp, 100)
+})
+
+test('bullet disappears after attackRange', () => {
+  const { room, a, b } = setupDuel()
+  a.attackRange = 50
+  room.fire(a)
+  room.step(0.1)
+  assert.equal(b.hp, 100)
+  assert.equal(room.bullets.length, 0)
+})
