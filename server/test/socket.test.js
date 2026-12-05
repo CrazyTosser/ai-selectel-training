@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { io as ioClient } from 'socket.io-client'
 import {
   JOIN,
+  MOVE,
   MOVE_STOP,
   PLAYER_SPEED,
   STATE,
@@ -233,6 +234,49 @@ test('upgrade:pick applies a pending choice from state', async () => {
     assert.ok(after)
   } finally {
     socket.disconnect()
+    await server.stop()
+  }
+})
+
+test('bullets from one client are visible to both', async () => {
+  const server = createGameServer()
+  const port = await server.start(0)
+  const a = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  const b = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  try {
+    await Promise.all([waitFor(a, 'connect'), waitFor(b, 'connect')])
+    await Promise.all([join(a, 'Аня'), join(b, 'Боря')])
+    await waitFor(a, 'state', (s) => s.players.length === 2)
+
+    const pa = server.room.players.get(a.id)
+    const pb = server.room.players.get(b.id)
+    server.room.resources = []
+    Object.assign(pa, {
+      x: 1000,
+      y: 1000,
+      targetX: 1000,
+      targetY: 1000,
+      speed: 0,
+      attackRange: 300
+    })
+    Object.assign(pb, {
+      x: 1500,
+      y: 1000,
+      targetX: 1500,
+      targetY: 1000,
+      speed: 0
+    })
+
+    const waitA = waitFor(a, 'state', (s) => s.bullets?.length > 0)
+    const waitB = waitFor(b, 'state', (s) => s.bullets?.length > 0)
+    a.emit(MOVE, { x: 1700, y: 1000 })
+    const [seenByA, seenByB] = await Promise.all([waitA, waitB])
+
+    assert.ok(seenByA.bullets.some((bullet) => bullet.ownerId === a.id))
+    assert.ok(seenByB.bullets.some((bullet) => bullet.ownerId === a.id))
+  } finally {
+    a.disconnect()
+    b.disconnect()
     await server.stop()
   }
 })
