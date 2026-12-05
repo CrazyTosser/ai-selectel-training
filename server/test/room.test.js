@@ -5,7 +5,8 @@ import {
   MAP_HEIGHT,
   MAP_WIDTH,
   PLAYER_RADIUS,
-  PLAYER_SPEED
+  PLAYER_SPEED,
+  RESPAWN_DELAY
 } from '@game/shared'
 import { Room } from '../src/room.js'
 
@@ -412,4 +413,81 @@ test('bullet disappears after attackRange', () => {
   room.step(0.1)
   assert.equal(b.hp, 100)
   assert.equal(room.bullets.length, 0)
+})
+
+test('lethal hit kills, freezes progress and respawns with full hp', () => {
+  const { room, a, b } = setupDuel()
+  room.rng = () => 0.99
+  b.hp = 5
+  b.level = 5
+  b.xp = 12
+  b.maxHp = 130
+  room.fire(a)
+  room.step(0.1)
+
+  assert.equal(b.alive, false)
+  assert.equal(b.hp, 0)
+  assert.equal(b.respawnTimer, RESPAWN_DELAY)
+  const deadSnap = room.snapshot().players.find((p) => p.id === 'p2')
+  assert.equal(deadSnap.alive, false)
+  assert.equal(deadSnap.respawnIn, RESPAWN_DELAY)
+
+  a.hasAim = false
+  room.step(RESPAWN_DELAY)
+  assert.equal(b.alive, true)
+  assert.equal(b.hp, 130)
+  assert.equal(b.level, 5)
+  assert.equal(b.xp, 12)
+  assert.equal(b.hasAim, false)
+  assert.equal(b.fireCooldown, 0)
+  assert.ok(b.x >= PLAYER_RADIUS && b.x <= MAP_WIDTH - PLAYER_RADIUS)
+  assert.ok(b.y >= PLAYER_RADIUS && b.y <= MAP_HEIGHT - PLAYER_RADIUS)
+})
+
+test('dead player does not move, shoot or collect resources', () => {
+  const { room, b } = setupDuel()
+  b.alive = false
+  b.hp = 0
+  b.respawnTimer = 10
+  b.x = 500
+  b.y = 500
+  b.targetX = 3000
+  b.targetY = 3000
+  b.aimX = 3000
+  b.aimY = 3000
+  b.hasAim = true
+  b.fireCooldown = 0
+  b.xp = 7
+
+  room.step(0.1)
+  assert.equal(b.x, 500)
+  assert.equal(b.y, 500)
+  assert.equal(b.xp, 7)
+  assert.equal(
+    room.bullets.some((bullet) => bullet.ownerId === 'p2'),
+    false
+  )
+})
+
+test('dead player cannot be hit by bullets', () => {
+  const { room, a, b } = setupDuel()
+  b.alive = false
+  b.hp = 50
+  b.respawnTimer = 10
+  room.fire(a)
+  room.step(0.1)
+  assert.equal(b.hp, 50)
+})
+
+test('maxHp upgrade while dead keeps hp at zero until respawn', () => {
+  const { room, b } = setupDuel()
+  b.alive = false
+  b.hp = 0
+  b.maxHp = 100
+  b.pendingUpgrade = {
+    choices: [{ id: 'up_dead', stat: 'maxHp', rarity: 'common', value: 10 }]
+  }
+  assert.equal(room.pickUpgrade('p2', 'up_dead'), true)
+  assert.equal(b.maxHp, 110)
+  assert.equal(b.hp, 0)
 })

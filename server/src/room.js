@@ -9,6 +9,7 @@ import {
   RARITY_WEIGHTS,
   RESOURCE_COUNT,
   RESOURCE_RADIUS,
+  RESPAWN_DELAY,
   STAT_BONUSES,
   TICK_RATE,
   XP_MAX,
@@ -177,11 +178,39 @@ export class Room {
     return true
   }
 
+  kill(player) {
+    player.alive = false
+    player.hp = 0
+    player.respawnTimer = RESPAWN_DELAY
+    player.targetX = player.x
+    player.targetY = player.y
+    player.fireCooldown = 0
+  }
+
+  respawn(player) {
+    const x = clamp(MIN_X + this.rng() * (MAX_X - MIN_X), MIN_X, MAX_X)
+    const y = clamp(MIN_Y + this.rng() * (MAX_Y - MIN_Y), MIN_Y, MAX_Y)
+    player.x = x
+    player.y = y
+    player.targetX = x
+    player.targetY = y
+    player.aimX = x
+    player.aimY = y
+    player.lastAimX = 0
+    player.lastAimY = 0
+    player.hasAim = false
+    player.hp = player.maxHp
+    player.alive = true
+    player.respawnTimer = 0
+    player.fireCooldown = 0
+  }
+
   applyBulletHit(target, bullet) {
     const isCrit = this.rng() < clamp(bullet.crit, 0, 1)
     const raw = bullet.damage * (isCrit ? 2 : 1)
     const dealt = Math.max(0, raw - target.armor)
     target.hp = Math.max(0, target.hp - dealt)
+    if (target.hp <= 0) this.kill(target)
     return { dealt, crit: isCrit }
   }
 
@@ -291,7 +320,7 @@ export class Room {
 
     if (choice.stat === 'maxHp') {
       player.maxHp += choice.value
-      player.hp += choice.value
+      if (player.alive) player.hp += choice.value
     } else {
       player[choice.stat] += choice.value
     }
@@ -328,7 +357,11 @@ export class Room {
 
   step(dt = 1 / TICK_RATE) {
     for (const player of this.players.values()) {
-      if (player.alive === false) continue
+      if (!player.alive) {
+        player.respawnTimer -= dt
+        if (player.respawnTimer <= 0) this.respawn(player)
+        continue
+      }
 
       const dx = player.targetX - player.x
       const dy = player.targetY - player.y
@@ -378,7 +411,9 @@ export class Room {
         crit: player.crit,
         pickupRange: player.pickupRange,
         speed: player.speed,
-        pendingUpgrade: player.pendingUpgrade
+        pendingUpgrade: player.pendingUpgrade,
+        alive: player.alive,
+        respawnIn: round(player.respawnTimer)
       })),
       resources: this.resources.map((resource) => ({
         id: resource.id,
