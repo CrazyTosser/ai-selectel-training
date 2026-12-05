@@ -100,6 +100,7 @@ test('attackSpeed sets the firing interval', () => {
   p.targetY = 1000
   p.speed = 0
   p.attackSpeed = 1
+  p.attackRange = 10000
   room.setTarget('p1', 1100, 1000)
 
   room.step(0.5)
