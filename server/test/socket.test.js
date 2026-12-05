@@ -1,7 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { io as ioClient } from 'socket.io-client'
-import { JOIN, STATE, TICK_RATE, UPGRADE_PICK, WELCOME } from '@game/shared'
+import {
+  JOIN,
+  MOVE_STOP,
+  PLAYER_SPEED,
+  STATE,
+  TICK_RATE,
+  UPGRADE_PICK,
+  WELCOME
+} from '@game/shared'
 import { createGameServer } from '../src/server.js'
 
 const waitFor = (socket, event, predicate = () => true) =>
@@ -143,6 +151,53 @@ test('state keeps arriving at the tick rate', async () => {
     assert.ok(count >= TICK_RATE * 0.25, `states in 500ms: ${count}`)
   } finally {
     d.disconnect()
+    await server.stop()
+  }
+})
+
+test('move:stop halts a player that was heading to a far target', async () => {
+  const server = createGameServer()
+  const port = await server.start(0)
+  const socket = ioClient(`http://localhost:${port}`, {
+    transports: ['websocket']
+  })
+  try {
+    await waitFor(socket, 'connect')
+    const welcome = await join(socket, 'Маша')
+    const id = welcome.id
+
+    const initial = await waitFor(
+      socket,
+      'state',
+      (s) => s.players.length === 1
+    )
+    const start = initial.players[0]
+    socket.emit('move', { x: 3900, y: 3900 })
+    const moving = await waitFor(socket, 'state', (s) => {
+      const p = s.players.find((q) => q.id === id)
+      return p && Math.hypot(p.x - start.x, p.y - start.y) > 1
+    })
+
+    socket.emit(MOVE_STOP)
+    const samples = []
+    const onSample = (s) => samples.push(s.players.find((q) => q.id === id))
+    socket.on('state', onSample)
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    socket.off('state', onSample)
+
+    assert.ok(samples.length >= 5, `samples after stop: ${samples.length}`)
+    for (const sample of samples) {
+      assert.ok(
+        Math.hypot(
+          sample.x - moving.players[0].x,
+          sample.y - moving.players[0].y
+        ) <=
+          PLAYER_SPEED + 0.5,
+        'player kept drifting after move:stop'
+      )
+    }
+  } finally {
+    socket.disconnect()
     await server.stop()
   }
 })

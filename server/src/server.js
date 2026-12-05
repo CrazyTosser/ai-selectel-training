@@ -6,6 +6,7 @@ import {
   JOIN,
   LEAVE,
   MOVE,
+  MOVE_STOP,
   NAME_MAX_LENGTH,
   STATE,
   TICK_RATE,
@@ -53,6 +54,11 @@ export const createGameServer = ({ onJoin, onConnect, onDisconnect } = {}) => {
     socket.on(MOVE, (payload) => {
       if (!joined.get(socket.id)) return
       room.setTarget(socket.id, payload?.x, payload?.y)
+    })
+
+    socket.on(MOVE_STOP, () => {
+      if (!joined.get(socket.id)) return
+      room.stop(socket.id)
     })
 
     socket.on(UPGRADE_PICK, (payload) => {

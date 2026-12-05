@@ -45,7 +45,7 @@ form.addEventListener('submit', async (event) => {
 
     if (!started) {
       started = true
-      attachInput(canvas, renderer.getCamera, net.sendMove)
+      attachInput(renderer.getCamera, net.sendMove)
       requestAnimationFrame(loop)
     }
   } catch (error) {

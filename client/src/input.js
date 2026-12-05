@@ -1,7 +1,11 @@
 import { screenToWorld } from './camera.js'
 
-export const attachInput = (canvas, getCamera, sendMove) => {
-  canvas.addEventListener('mousemove', (event) => {
+export const attachInput = (
+  getCamera,
+  sendMove,
+  source = globalThis.window
+) => {
+  source.addEventListener('mousemove', (event) => {
     const camera = getCamera()
     if (!camera) return
 

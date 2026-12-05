@@ -111,6 +111,14 @@ export class Room {
     player.targetY = clamp(y, MIN_Y, MAX_Y)
   }
 
+  stop(id) {
+    const player = this.players.get(id)
+    if (!player) return
+
+    player.targetX = player.x
+    player.targetY = player.y
+  }
+
   rollRarity() {
     const total = Object.values(RARITY_WEIGHTS).reduce((sum, n) => sum + n, 0)
     let roll = this.rng() * total

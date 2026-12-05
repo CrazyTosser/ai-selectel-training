@@ -238,6 +238,23 @@ test('maxHp upgrade increases both maxHp and hp by the same amount', () => {
   assert.equal(after.pendingUpgrade, null)
 })
 
+test('stop pins the target to the current position so step no longer moves', () => {
+  const room = new Room({ rng: () => 0.5 })
+  const player = room.join('p1', 'Вася')
+  room.setTarget('p1', 2000, 2000)
+  room.step()
+  const frozen = { x: player.x, y: player.y }
+  room.stop('p1')
+  for (let i = 0; i < 100; i += 1) room.step()
+  assert.deepEqual({ x: player.x, y: player.y }, frozen)
+})
+
+test('stop ignores unknown players', () => {
+  const room = new Room({ rng: () => 0.5 })
+  room.stop('ghost')
+  assert.equal(room.snapshot().players.length, 0)
+})
+
 test('regen heals hp over time and clamps to maxHp', () => {
   const room = new Room({ rng: () => 0.99 })
   room.join('p1', 'Вася')
