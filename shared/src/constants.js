@@ -48,3 +48,6 @@ export const STAT_BONUSES = {
 
 export const CHAT_MAX_LENGTH = 120
 export const CHAT_HISTORY_LIMIT = 50
+
+export const LEADERBOARD_SIZE = 10
+export const LEADERBOARD_INTERVAL = 1000

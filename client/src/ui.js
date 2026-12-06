@@ -1,3 +1,9 @@
+import {
+  LEADERBOARD_INTERVAL,
+  LEADERBOARD_SIZE,
+  XP_PER_LEVEL
+} from '@game/shared'
+
 const SELF_COLOR = '#a6e3a1'
 const OTHER_COLOR = '#cdd6f4'
 
@@ -37,6 +43,35 @@ export const normalizeChatText = (value) =>
 export const chatLineText = (message) =>
   `${message?.name ?? ''}: ${message?.text ?? ''}`
 
+export const LEADERBOARD_SELF_COLOR = '#f9e2af'
+export const LEADERBOARD_OTHER_COLOR = '#cdd6f4'
+
+export const totalXp = (player) => {
+  const level = Number.isFinite(player?.level) ? player.level : 1
+  const xp = Number.isFinite(player?.xp) ? player.xp : 0
+  return (XP_PER_LEVEL * (level - 1) * level) / 2 + xp
+}
+
+export const leaderboardEntries = (players, selfId) =>
+  (Array.isArray(players) ? players : [])
+    .filter((player) => player?.alive !== false)
+    .map((player) => ({ ...player, totalXp: totalXp(player) }))
+    .sort(
+      (a, b) =>
+        b.totalXp - a.totalXp ||
+        (b.level ?? 0) - (a.level ?? 0) ||
+        String(a.name ?? '').localeCompare(String(b.name ?? ''))
+    )
+    .slice(0, LEADERBOARD_SIZE)
+
+export const leaderboardColor = (playerId, selfId) =>
+  playerId === selfId ? LEADERBOARD_SELF_COLOR : LEADERBOARD_OTHER_COLOR
+
+export const leaderboardLabel = (entry) =>
+  `${entry?.name ?? ''} — ${entry?.totalXp ?? 0} XP`
+
+let lastLeaderboardAt = 0
+
 export const createUI = ({ onSendChat, onPickUpgrade } = {}) => {
   const leaderboard = document.querySelector('#leaderboard')
   const leaderboardList = document.querySelector('#leaderboard-list')
@@ -55,20 +90,15 @@ export const createUI = ({ onSendChat, onPickUpgrade } = {}) => {
 
   const renderLeaderboard = (players, selfId) => {
     if (!leaderboardList) return
+    const now = Date.now()
+    if (now - lastLeaderboardAt < LEADERBOARD_INTERVAL) return
+    lastLeaderboardAt = now
+
     leaderboardList.innerHTML = ''
-
-    const top = [...(Array.isArray(players) ? players : [])]
-      .sort(
-        (a, b) =>
-          (b?.level ?? 0) - (a?.level ?? 0) ||
-          String(a?.name ?? '').localeCompare(String(b?.name ?? ''))
-      )
-      .slice(0, 5)
-
-    top.forEach((player) => {
+    leaderboardEntries(players, selfId).forEach((entry) => {
       const item = document.createElement('li')
-      item.textContent = `${player?.name ?? ''}${player?.level != null ? ' — ' + player.level : ''}`
-      item.style.color = player?.id === selfId ? SELF_COLOR : OTHER_COLOR
+      item.textContent = leaderboardLabel(entry)
+      item.style.color = leaderboardColor(entry.id, selfId)
       leaderboardList.appendChild(item)
     })
   }
