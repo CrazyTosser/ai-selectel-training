@@ -7,6 +7,7 @@ import {
   CHAT_HISTORY_LIMIT,
   CHAT_MAX_LENGTH,
   JOIN,
+  LEAVE,
   MOVE,
   MOVE_STOP,
   PLAYER_SPEED,
@@ -376,6 +377,36 @@ test('chat history keeps the last CHAT_HISTORY_LIMIT messages', async () => {
     assert.equal(history.length, CHAT_HISTORY_LIMIT)
     assert.equal(history[0].text, 'm5')
     assert.equal(history.at(-1).text, `m${last}`)
+  } finally {
+    a.disconnect()
+    b.disconnect()
+    await server.stop()
+  }
+})
+
+test('chat ignores spoofed sender fields and messages after leave', async () => {
+  const server = createGameServer()
+  const port = await server.start(0)
+  const a = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  const b = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  try {
+    await Promise.all([waitFor(a, 'connect'), waitFor(b, 'connect')])
+    await Promise.all([join(a, 'Аня'), join(b, 'Боря')])
+    await waitFor(b, 'state', (s) => s.players.length === 2)
+
+    const seen = waitFor(b, CHAT)
+    a.emit(CHAT, { text: 'hi', name: 'Hacker', playerId: 'fake' })
+    const message = await seen
+    assert.equal(message.name, 'Аня')
+    assert.equal(message.playerId, a.id)
+
+    a.emit(LEAVE)
+    await waitFor(b, 'state', (s) => s.players.length === 1)
+    const received = []
+    b.on(CHAT, (m) => received.push(m))
+    a.emit(CHAT, { text: 'после выхода' })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.deepEqual(received, [])
   } finally {
     a.disconnect()
     b.disconnect()

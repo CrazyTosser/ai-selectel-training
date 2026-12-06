@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { CHAT_HISTORY_LIMIT } from '@game/shared'
 import {
   chatLineText,
   leaderboardColor,
   leaderboardEntries,
   normalizeChatText,
+  pruneChatMessages,
   totalXp
 } from '../src/ui.js'
 
@@ -17,6 +19,27 @@ test('chat input normalizes whitespace and rejects non-strings', () => {
   assert.equal(normalizeChatText('   '), '')
   assert.equal(normalizeChatText(null), '')
   assert.equal(normalizeChatText(42), '')
+})
+
+test('chat DOM keeps at most CHAT_HISTORY_LIMIT messages', () => {
+  const children = []
+  const container = {
+    get childElementCount() {
+      return children.length
+    },
+    get firstElementChild() {
+      return children[0] ?? null
+    }
+  }
+  for (let i = 0; i < CHAT_HISTORY_LIMIT + 5; i += 1) {
+    children.push({
+      remove() {
+        children.shift()
+      }
+    })
+  }
+  pruneChatMessages(container, CHAT_HISTORY_LIMIT)
+  assert.equal(children.length, CHAT_HISTORY_LIMIT)
 })
 
 test('totalXp includes xp from completed levels', () => {

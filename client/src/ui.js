@@ -1,4 +1,5 @@
 import {
+  CHAT_HISTORY_LIMIT,
   LEADERBOARD_INTERVAL,
   LEADERBOARD_SIZE,
   XP_PER_LEVEL
@@ -70,6 +71,12 @@ export const leaderboardColor = (playerId, selfId) =>
 export const leaderboardLabel = (entry) =>
   `${entry?.name ?? ''} — ${entry?.totalXp ?? 0} XP`
 
+export const pruneChatMessages = (container, limit) => {
+  while (container.childElementCount > limit && container.firstElementChild) {
+    container.firstElementChild.remove()
+  }
+}
+
 let lastLeaderboardAt = 0
 
 export const createUI = ({ onSendChat, onPickUpgrade } = {}) => {
@@ -138,6 +145,7 @@ export const createUI = ({ onSendChat, onPickUpgrade } = {}) => {
     line.textContent = chatLineText(message)
     chatMessages.appendChild(line)
     chatMessages.scrollTop = chatMessages.scrollHeight
+    pruneChatMessages(chatMessages, CHAT_HISTORY_LIMIT)
   }
 
   const setChatHistory = (messages, selfId) => {
