@@ -13,12 +13,15 @@ const errorBox = document.querySelector('#join-error')
 const net = createNet()
 const renderer = createRenderer(canvas)
 const ui = createUI({
-  onSendChat: () => {},
+  onSendChat: net.sendChat,
   onPickUpgrade: (choiceId) => net.sendUpgradePick(choiceId)
 })
 let latestState = null
 let selfId = null
 let started = false
+
+net.onChat((message) => ui.addChatMessage(message, selfId))
+net.onChatHistory((messages) => ui.setChatHistory(messages, selfId))
 
 net.onState((state) => {
   latestState = state

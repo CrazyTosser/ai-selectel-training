@@ -31,6 +31,12 @@ export const respawnLabel = (player) => {
   return `Возрождение: ${seconds.toFixed(1)}с`
 }
 
+export const normalizeChatText = (value) =>
+  typeof value === 'string' ? value.trim() : ''
+
+export const chatLineText = (message) =>
+  `${message?.name ?? ''}: ${message?.text ?? ''}`
+
 export const createUI = ({ onSendChat, onPickUpgrade } = {}) => {
   const leaderboard = document.querySelector('#leaderboard')
   const leaderboardList = document.querySelector('#leaderboard-list')
@@ -95,13 +101,20 @@ export const createUI = ({ onSendChat, onPickUpgrade } = {}) => {
     statsHud.style.display = 'block'
   }
 
-  const addChatMessage = ({ self, text }) => {
+  const addChatMessage = (message, selfId) => {
     if (!chatMessages) return
-    const message = document.createElement('div')
-    message.style.color = self ? SELF_COLOR : OTHER_COLOR
-    message.textContent = text
-    chatMessages.appendChild(message)
+    const line = document.createElement('div')
+    line.style.color = message?.playerId === selfId ? SELF_COLOR : OTHER_COLOR
+    line.textContent = chatLineText(message)
+    chatMessages.appendChild(line)
     chatMessages.scrollTop = chatMessages.scrollHeight
+  }
+
+  const setChatHistory = (messages, selfId) => {
+    if (!chatMessages) return
+    chatMessages.innerHTML = ''
+    const list = Array.isArray(messages) ? messages : []
+    list.forEach((message) => addChatMessage(message, selfId))
   }
 
   let currentLevelUpKey = ''
@@ -167,13 +180,18 @@ export const createUI = ({ onSendChat, onPickUpgrade } = {}) => {
   if (chatForm) {
     chatForm.addEventListener('submit', (event) => {
       event.preventDefault()
-      const text = chatInput?.value.trim() ?? ''
+      const text = normalizeChatText(chatInput?.value)
       if (!text) return
-      addChatMessage({ self: true, text })
       onSendChat?.(text)
       if (chatInput) chatInput.value = ''
     })
   }
 
-  return { showGameHud, update, isChatFocused }
+  return {
+    showGameHud,
+    update,
+    isChatFocused,
+    addChatMessage,
+    setChatHistory
+  }
 }

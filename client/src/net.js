@@ -1,5 +1,14 @@
 import { io } from 'socket.io-client'
-import { ERROR, JOIN, MOVE, STATE, UPGRADE_PICK, WELCOME } from '@game/shared'
+import {
+  CHAT,
+  CHAT_HISTORY,
+  ERROR,
+  JOIN,
+  MOVE,
+  STATE,
+  UPGRADE_PICK,
+  WELCOME
+} from '@game/shared'
 
 const CONNECT_TIMEOUT = 5000
 
@@ -8,6 +17,8 @@ export const createNet = (url = 'http://localhost:3000') => {
   let joined = false
   let pending = null
   const stateHandlers = new Set()
+  const chatHandlers = new Set()
+  const chatHistoryHandlers = new Set()
 
   const getSocket = () => {
     if (socket) return socket
@@ -15,6 +26,12 @@ export const createNet = (url = 'http://localhost:3000') => {
     socket = io(url, { autoConnect: false })
     socket.on(STATE, (state) => {
       stateHandlers.forEach((handler) => handler(state))
+    })
+    socket.on(CHAT, (message) => {
+      chatHandlers.forEach((handler) => handler(message))
+    })
+    socket.on(CHAT_HISTORY, (messages) => {
+      chatHistoryHandlers.forEach((handler) => handler(messages))
     })
     socket.on('disconnect', () => {
       joined = false
@@ -85,6 +102,16 @@ export const createNet = (url = 'http://localhost:3000') => {
     return () => stateHandlers.delete(handler)
   }
 
+  const onChat = (handler) => {
+    chatHandlers.add(handler)
+    return () => chatHandlers.delete(handler)
+  }
+
+  const onChatHistory = (handler) => {
+    chatHistoryHandlers.add(handler)
+    return () => chatHistoryHandlers.delete(handler)
+  }
+
   const sendMove = (x, y) => {
     if (!joined) return
     getSocket().emit(MOVE, { x, y })
@@ -95,6 +122,11 @@ export const createNet = (url = 'http://localhost:3000') => {
     getSocket().emit(UPGRADE_PICK, { choiceId })
   }
 
+  const sendChat = (text) => {
+    if (!joined) return
+    getSocket().emit(CHAT, { text })
+  }
+
   const disconnect = () => {
     if (pending) pending.fail('Соединение с сервером потеряно')
     joined = false
@@ -103,5 +135,14 @@ export const createNet = (url = 'http://localhost:3000') => {
     socket = null
   }
 
-  return { connect, onState, sendMove, sendUpgradePick, disconnect }
+  return {
+    connect,
+    onState,
+    onChat,
+    onChatHistory,
+    sendMove,
+    sendUpgradePick,
+    sendChat,
+    disconnect
+  }
 }
