@@ -52,7 +52,7 @@ export const totalXp = (player) => {
   return (XP_PER_LEVEL * (level - 1) * level) / 2 + xp
 }
 
-export const leaderboardEntries = (players, selfId) =>
+export const leaderboardEntries = (players, _selfId) =>
   (Array.isArray(players) ? players : [])
     .filter((player) => player?.alive !== false)
     .map((player) => ({ ...player, totalXp: totalXp(player) }))
