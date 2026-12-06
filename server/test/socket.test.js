@@ -2,6 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { io as ioClient } from 'socket.io-client'
 import {
+  CHAT,
+  CHAT_HISTORY,
+  CHAT_HISTORY_LIMIT,
+  CHAT_MAX_LENGTH,
   JOIN,
   MOVE,
   MOVE_STOP,
@@ -13,8 +17,10 @@ import {
 } from '@game/shared'
 import { createGameServer } from '../src/server.js'
 
-const waitFor = (socket, event, predicate = () => true) =>
-  new Promise((resolve, reject) => {
+const waitFor = (socket, event, predicate = () => true) => {
+  if (event === 'connect' && socket.connected) return Promise.resolve()
+
+  return new Promise((resolve, reject) => {
     let timer = null
     const handler = (payload) => {
       if (!predicate(payload)) return
@@ -28,6 +34,7 @@ const waitFor = (socket, event, predicate = () => true) =>
     }, 3000)
     socket.on(event, handler)
   })
+}
 
 const join = async (client, name) => {
   client.emit('join', { name })
@@ -274,6 +281,101 @@ test('bullets from one client are visible to both', async () => {
 
     assert.ok(seenByA.bullets.some((bullet) => bullet.ownerId === a.id))
     assert.ok(seenByB.bullets.some((bullet) => bullet.ownerId === a.id))
+  } finally {
+    a.disconnect()
+    b.disconnect()
+    await server.stop()
+  }
+})
+
+test('chat broadcasts to all players with server-side name and replays history', async () => {
+  const server = createGameServer()
+  const port = await server.start(0)
+  const a = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  const b = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  const c = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  try {
+    await Promise.all([waitFor(a, 'connect'), waitFor(b, 'connect')])
+    const historyA = waitFor(a, CHAT_HISTORY)
+    await Promise.all([join(a, 'Аня'), join(b, 'Боря')])
+    assert.deepEqual(await historyA, [])
+
+    const seenByA = waitFor(a, CHAT)
+    const seenByB = waitFor(b, CHAT)
+    a.emit(CHAT, { text: '  привет  ' })
+    const [messageA, messageB] = await Promise.all([seenByA, seenByB])
+    assert.equal(messageA.text, 'привет')
+    assert.equal(messageA.name, 'Аня')
+    assert.equal(messageA.playerId, a.id)
+    assert.deepEqual(messageB, messageA)
+
+    await waitFor(c, 'connect')
+    const historyC = waitFor(c, CHAT_HISTORY)
+    await join(c, 'Вера')
+    const history = await historyC
+    assert.equal(history.length, 1)
+    assert.equal(history[0].text, 'привет')
+    assert.equal(history[0].name, 'Аня')
+  } finally {
+    a.disconnect()
+    b.disconnect()
+    c.disconnect()
+    await server.stop()
+  }
+})
+
+test('chat ignores pre-join and empty messages and truncates long text', async () => {
+  const server = createGameServer()
+  const port = await server.start(0)
+  const a = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  try {
+    await waitFor(a, 'connect')
+    a.emit(CHAT, { text: 'до входа' })
+    const historyA = waitFor(a, CHAT_HISTORY)
+    await join(a, 'Аня')
+    assert.deepEqual(await historyA, [])
+
+    const received = []
+    a.on(CHAT, (message) => received.push(message))
+    const longMessage = waitFor(
+      a,
+      CHAT,
+      (message) => message.text.length === CHAT_MAX_LENGTH
+    )
+    a.emit(CHAT, { text: '   ' })
+    a.emit(CHAT, { text: 42 })
+    a.emit(CHAT, { text: 'x'.repeat(CHAT_MAX_LENGTH + 5) })
+    await longMessage
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    assert.equal(received.length, 1)
+  } finally {
+    a.disconnect()
+    await server.stop()
+  }
+})
+
+test('chat history keeps the last CHAT_HISTORY_LIMIT messages', async () => {
+  const server = createGameServer()
+  const port = await server.start(0)
+  const a = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  const b = ioClient(`http://localhost:${port}`, { transports: ['websocket'] })
+  try {
+    await waitFor(a, 'connect')
+    await join(a, 'Аня')
+    const last = CHAT_HISTORY_LIMIT + 4
+    const lastSeen = waitFor(a, CHAT, (message) => message.text === `m${last}`)
+    for (let i = 0; i <= last; i += 1) {
+      a.emit(CHAT, { text: `m${i}` })
+    }
+    await lastSeen
+
+    await waitFor(b, 'connect')
+    const historyB = waitFor(b, CHAT_HISTORY)
+    await join(b, 'Боря')
+    const history = await historyB
+    assert.equal(history.length, CHAT_HISTORY_LIMIT)
+    assert.equal(history[0].text, 'm5')
+    assert.equal(history.at(-1).text, `m${last}`)
   } finally {
     a.disconnect()
     b.disconnect()

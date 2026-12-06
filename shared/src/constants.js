@@ -45,3 +45,6 @@ export const STAT_BONUSES = {
   crit: { common: 0.02, uncommon: 0.04, rare: 0.07 },
   pickupRange: { common: 8, uncommon: 16, rare: 28 }
 }
+
+export const CHAT_MAX_LENGTH = 120
+export const CHAT_HISTORY_LIMIT = 50

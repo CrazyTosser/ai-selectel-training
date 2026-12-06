@@ -2,6 +2,10 @@ import { createServer } from 'node:http'
 import express from 'express'
 import { Server } from 'socket.io'
 import {
+  CHAT,
+  CHAT_HISTORY,
+  CHAT_HISTORY_LIMIT,
+  CHAT_MAX_LENGTH,
   ERROR,
   JOIN,
   LEAVE,
@@ -23,6 +27,8 @@ export const createGameServer = ({ onJoin, onConnect, onDisconnect } = {}) => {
   })
   const room = new Room()
   const joined = new Map()
+  const chatHistory = []
+  let chatId = 0
   let tickTimer = null
 
   app.get('/health', (_req, res) => {
@@ -44,10 +50,11 @@ export const createGameServer = ({ onJoin, onConnect, onDisconnect } = {}) => {
         return
       }
 
-      joined.set(socket.id, true)
+      joined.set(socket.id, name)
       room.join(socket.id, name)
       socket.emit(WELCOME, { id: socket.id })
       socket.emit(STATE, room.snapshot())
+      socket.emit(CHAT_HISTORY, chatHistory.slice())
       onJoin?.(name)
     })
 
@@ -64,6 +71,23 @@ export const createGameServer = ({ onJoin, onConnect, onDisconnect } = {}) => {
     socket.on(UPGRADE_PICK, (payload) => {
       if (!joined.get(socket.id)) return
       room.pickUpgrade(socket.id, payload?.choiceId)
+    })
+
+    socket.on(CHAT, (payload) => {
+      const name = joined.get(socket.id)
+      if (!name) return
+      const text = typeof payload?.text === 'string' ? payload.text.trim() : ''
+      if (!text) return
+
+      const message = {
+        id: `c${++chatId}`,
+        playerId: socket.id,
+        name,
+        text: text.slice(0, CHAT_MAX_LENGTH)
+      }
+      chatHistory.push(message)
+      if (chatHistory.length > CHAT_HISTORY_LIMIT) chatHistory.shift()
+      io.emit(CHAT, message)
     })
 
     const leave = () => {
